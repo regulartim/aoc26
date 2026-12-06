@@ -1,12 +1,14 @@
 import time
 from collections import defaultdict
 from collections.abc import Generator
-from math import sqrt
 
 begin = time.time()
 
 ###
 
+Adjacency = dict[str, set[str]]
+Grid = list[list[str]]
+Point = tuple[int, int]
 
 KNOWN_COORDINATES = {
     "1": (47, 30),
@@ -15,50 +17,40 @@ KNOWN_COORDINATES = {
 }
 
 
-def make_grid(adjacency: dict[str, set]) -> list[list]:
+def make_first_row(adjacency: Adjacency) -> list[str]:
     corners = [k for k, v in adjacency.items() if len(v) == 2]
-    start_row = [corners[0], next(iter(adjacency[corners[0]]))]
-    grid = [start_row]
-    placed = set(start_row)
+    result = [corners[0], next(iter(adjacency[corners[0]]))]
+    while len(adjacency[result[-1]]) > 2:
+        (next_id,) = (
+            elem
+            for elem in adjacency[result[-1]] - set(result)
+            if len(adjacency[elem]) < 4
+        )
+        result.append(next_id)
+    return result
+
+
+def make_grid(adjacency: Adjacency) -> Grid:
+    first_row = make_first_row(adjacency)
+    grid = [first_row]
+    placed = set(first_row)
 
     while len(placed) < len(adjacency):
-        # current row empty
-        if len(grid[-1]) == 0:
-            grid[-1].append(next(p for p in adjacency[grid[-2][0]] - placed))
-            placed.add(grid[-1][0])
-        is_outer_row = grid[-1][0] in corners
-        for candidate in adjacency[grid[-1][-1]]:
-            # already placed
-            if candidate in placed:
-                continue
-            # not adjacent to previous row
-            if len(adjacency[candidate] - placed) > 2:
-                continue
-            idx = len(grid[-1])
-            match is_outer_row, len(adjacency[candidate]):
-                case False, 2:
-                    continue
-                case (True, 2) | (False, 3):
-                    if len(grid) > 1 and candidate not in adjacency[grid[-2][idx]]:
-                        continue
-                    grid[-1].append(candidate)
-                    placed.add(candidate)
-                    grid.append([])
-                    break
-                case (True, 3) | (False, 4):
-                    if len(grid) > 1 and candidate not in adjacency[grid[-2][idx]]:
-                        continue
-                    grid[-1].append(candidate)
-                    placed.add(candidate)
-                    break
-                case True, 4:
-                    continue
-                case _:
-                    raise ValueError
-    return grid[:-1]
+        # current row finished
+        if len(grid[-1]) == len(first_row):
+            (row_start,) = adjacency[grid[-1][0]] - placed
+            grid.append([row_start])
+            placed.add(row_start)
+        # horizontal position of the next ID to append
+        x_pos = len(grid[-1])
+        # the single ID that is adjacent to the IDs left and above it, but not yet placed
+        (next_id,) = (adjacency[grid[-1][-1]] & adjacency[grid[-2][x_pos]]) - placed
+        grid[-1].append(next_id)
+        placed.add(next_id)
+    return grid
 
 
-def grid_permutations(grid: list[list]) -> Generator[list[list]]:
+def grid_permutations(grid: Grid) -> Generator[Grid]:
     for _ in range(4):
         flipped = grid[::-1]
         yield flipped
@@ -66,49 +58,44 @@ def grid_permutations(grid: list[list]) -> Generator[list[list]]:
         yield grid
 
 
-def find_coords(grid: list[list], light_id: str) -> tuple[int, int]:
-    for y, row in enumerate(grid):
-        try:
-            x = row.index(light_id)
-        except ValueError:
-            continue
-        return (x, y)
-    raise ValueError
+def light_positions(grid: Grid) -> dict[str, Point]:
+    return {
+        light_id: (x, y) for y, row in enumerate(grid) for x, light_id in enumerate(row)
+    }
 
 
-def coord_delta(grid: list[list]) -> tuple[int, int] | None:
+def coord_delta(grid: Grid, positions: dict[str, Point]) -> Point | None:
     deltas = set()
     for light_id, (px, py) in KNOWN_COORDINATES.items():
-        x, y = find_coords(grid, light_id)
+        x, y = positions[light_id]
         deltas.add((px - x, py - y))
     return deltas.pop() if len(deltas) == 1 else None
 
 
-def get_2026_coords(grid: list[list]) -> tuple[int, int]:
+def get_coords(grid: Grid, light_id: str) -> Point:
     for perm in grid_permutations(grid):
-        delta = coord_delta(perm)
+        positions = light_positions(perm)
+        delta = coord_delta(perm, positions)
         if delta is not None:
-            result = find_coords(perm, "2026")
-            return (
-                result[0] + delta[0],
-                result[1] + delta[1],
-            )
+            x, y = positions[light_id]
+            dx, dy = delta
+            return x + dx, y + dy
     raise ValueError
 
 
-adjacency = defaultdict(set)
+light_connections = defaultdict(set)
 with open("input.txt") as file:
     for line in file:
         light, others = line.strip().split("-")
         for other in others.split(","):
-            adjacency[light].add(other)
-            adjacency[other].add(light)
+            light_connections[light].add(other)
+            light_connections[other].add(light)
 
-light_grid = make_grid(adjacency)
-middle = int(sqrt(len(adjacency)) // 2)
+light_grid = make_grid(light_connections)
+middle = len(light_grid) // 2
 
 print(f"Part 1: {light_grid[middle][middle]}")
-print(f"Part 2: {get_2026_coords(light_grid)}")
+print(f"Part 2: {get_coords(light_grid, '2026')}")
 
 ###
 
