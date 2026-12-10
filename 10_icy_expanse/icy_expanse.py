@@ -1,6 +1,6 @@
-from functools import cache
 import time
 from collections import deque
+from functools import cache
 from heapq import heappop, heappush
 from math import prod
 
@@ -13,6 +13,7 @@ Point = tuple[int, int]
 
 UP, DOWN, LEFT, RIGHT = (0, -1), (0, +1), (-1, 0), (+1, 0)
 DIRECTIONS = [UP, DOWN, LEFT, RIGHT]
+
 
 @cache
 def point_add(a: Point, b: Point) -> Point:
@@ -35,7 +36,7 @@ def combined_shortest_path(
     starts: list[Point], walkable: set[Point], distances: dict[Point, int]
 ) -> int:
 
-    def heuristic(state: tuple[Point,...]) -> int:
+    def heuristic(state: tuple[Point, ...]) -> int:
         return max(distances[bot] for bot in state)
 
     visited = set()
